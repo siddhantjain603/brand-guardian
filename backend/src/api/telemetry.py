@@ -1,6 +1,6 @@
 import os           # Access environment variables (like API keys)
 import logging      # Python's built-in logging system
-from azure.monitor.opentelemetry import configure_azure_monitor  
+from azure.monitor.opentelemetry import configure_azure_monitor
 # ↑ Azure's OpenTelemetry integration - tracks app performance, errors, requests
 
 # ========== CREATE A DEDICATED LOGGER ==========
@@ -13,28 +13,28 @@ logger = logging.getLogger("brand-guardian-telemetry")
 def setup_telemetry():
     """
     Initializes Azure Monitor OpenTelemetry.
-    
+
     What is OpenTelemetry?
     - Industry-standard observability framework
     - Tracks: HTTP requests, database queries, errors, performance metrics
     - Sends this data to Azure Monitor (like a "flight data recorder" for your app)
-    
+
     What does "hooks into FastAPI automatically" mean?
     - Once configured, it auto-captures every API request/response
     - No need to manually log each endpoint
     - Tracks response times, error rates, dependencies (like Azure Search calls)
     """
-    
+
     # ========== STEP 1: RETRIEVE CONNECTION STRING ==========
     # Reads the Azure Monitor connection string from environment variables
     # Example: "InstrumentationKey=abc123;IngestionEndpoint=https://..."
     # This is like a "phone number" to send telemetry data to your Azure workspace
     connection_string = os.getenv("APPLICATIONINSIGHTS_CONNECTION_STRING")
-    
+
     # ========== STEP 2: CHECK IF CONFIGURED ==========
     if not connection_string:
         # If the environment variable is missing/empty, telemetry won't work
-        # 
+        #
         logger.warning("No Instrumentation Key found. Telemetry is DISABLED.")
         return  # Exit function early - don't try to configure Azure Monitor
 
@@ -50,12 +50,12 @@ def setup_telemetry():
             connection_string=connection_string,  # Where to send data
             logger_name="brand-guardian-tracer"   # Optional: custom tracer name
         )
-        # 
+        #
         logger.info(" Azure Monitor Tracking Enabled & Connected!")
-        
+
     except Exception as e:
         # ========== ERROR HANDLING ==========
         # If configuration fails (bad connection string, network issue, etc.)
-        # 
+        #
         logger.error(f"Failed to initialize Azure Monitor: {e}")
         # Note: Function doesn't raise the error - telemetry failure shouldn't crash the app

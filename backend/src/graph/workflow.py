@@ -6,7 +6,8 @@ video compliance audit process. It connects the nodes (functional units)
 using the StateGraph primitive from LangGraph.
 
 Architecture:
-    [START] -> [index_video_node] -> [audit_content_node] -> [END]
+    [START] -> [index_video_node] -> (ok)    -> [audit_content_node] -> [END]
+                                  -> (error) -> [END]   (status "ERROR", nothing to audit)
 """
 
 from langgraph.graph import StateGraph, END
@@ -19,6 +20,10 @@ from backend.src.graph.nodes import (
     index_video_node,
     audit_content_node
 )
+
+def route_after_indexer(state: VideoAuditState) -> str:
+    return END if state.get("final_status") == "ERROR" else "auditor"
+
 
 def create_graph():
     """
@@ -41,9 +46,11 @@ def create_graph():
     # Define the entry point: When the graph starts, go to 'indexer'.
     workflow.set_entry_point("indexer")
 
-    # Connect 'indexer' -> 'auditor'
-    # Once the video is indexed (transcript extracted), move to compliance auditing.
-    workflow.add_edge("indexer", "auditor")
+    # 'indexer' -> 'auditor' only if indexing worked; on error stop right away so
+    # the real error is kept and a failed video is never reported as a violation.
+    workflow.add_conditional_edges(
+        "indexer", route_after_indexer, {"auditor": "auditor", END: END}
+    )
 
     # Connect 'auditor' -> END
     # Once the audit is complete, the workflow finishes.
