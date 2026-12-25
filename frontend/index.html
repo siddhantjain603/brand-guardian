@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Brand Guardian</title>
+<style>
+  :root {
+    --bg:#0f1419; --surface:#171d25; --border:#2b3441; --text:#e8edf3; --muted:#8b97a7;
+    --accent:#5aa9ff; --pass:#3fb950; --review:#d29922; --fail:#f85149; --error:#a371f7;
+  }
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+         line-height:1.5; min-height:100vh; }
+  .wrap { max-width:820px; margin:0 auto; padding:24px 16px 48px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:20px; }
+  h1 { font-size:1.35rem; }
+  .sub { color:var(--muted); font-size:.85rem; }
+  .pill { font-size:.75rem; padding:3px 10px; border-radius:999px; border:1px solid var(--border); color:var(--muted); white-space:nowrap; }
+  .pill.ok { color:var(--pass); border-color:rgba(63,185,80,.4); }
+  .pill.bad { color:var(--fail); border-color:rgba(248,81,73,.4); }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:16px; }
+  label { font-size:.8rem; color:var(--muted); display:block; margin-bottom:4px; }
+  .row { display:flex; gap:10px; }
+  input { flex:1; min-width:0; background:var(--bg); border:1px solid var(--border); color:var(--text);
+          border-radius:8px; padding:10px 12px; font-size:.95rem; }
+  input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  button { background:var(--accent); color:#06121f; border:0; border-radius:8px; padding:10px 18px;
+           font-weight:600; font-size:.95rem; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  details { margin-top:12px; color:var(--muted); font-size:.85rem; }
+  details input { margin-top:6px; width:100%; }
+  .hint { color:var(--muted); font-size:.8rem; margin-top:10px; }
+  .loading { display:none; align-items:center; gap:10px; color:var(--muted); }
+  .loading.on { display:flex; }
+  .spin { width:16px; height:16px; border:2px solid var(--border); border-top-color:var(--accent);
+          border-radius:50%; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .verdict { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+  .badge { font-weight:800; letter-spacing:.04em; padding:4px 14px; border-radius:6px; color:#06121f; }
+  .badge.PASS { background:var(--pass); } .badge.REVIEW { background:var(--review); }
+  .badge.FAIL { background:var(--fail); } .badge.ERROR { background:var(--error); }
+  .explain { color:var(--muted); font-size:.85rem; }
+  .report { margin:10px 0 0; white-space:pre-wrap; }
+  .finding { border-left:4px solid var(--review); background:var(--bg); border-radius:6px; padding:10px 12px; margin-top:10px; }
+  .finding.CRITICAL { border-left-color:var(--fail); }
+  .finding .top { display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:.85rem; }
+  .sev { font-weight:700; font-size:.72rem; padding:1px 8px; border-radius:4px; color:#06121f; background:var(--review); }
+  .finding.CRITICAL .sev { background:var(--fail); }
+  .time { font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--accent); }
+  .finding .desc { margin-top:4px; }
+  .finding .src { margin-top:4px; color:var(--muted); font-size:.8rem; }
+  .errs { margin-top:10px; color:var(--error); }
+  .empty { color:var(--muted); margin-top:8px; }
+  .notice { font-size:.78rem; color:var(--muted); margin-top:24px; }
+  @media (max-width:520px) { .row { flex-direction:column; } button { width:100%; } header { align-items:flex-start; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>🛡️ Brand Guardian</h1>
+      <div class="sub">Audit a YouTube video against brand &amp; advertising rules</div>
+    </div>
+    <span class="pill" id="health">checking…</span>
+  </header>
+
+  <form class="card" id="form">
+    <label for="url">YouTube URL</label>
+    <div class="row">
+      <input id="url" type="url" required placeholder="https://youtu.be/…" autocomplete="off"/>
+      <button id="go" type="submit">Audit</button>
+    </div>
+    <details>
+      <summary>API key (only if the server has API_KEY set)</summary>
+      <input id="key" type="password" autocomplete="off" placeholder="X-API-Key"/>
+    </details>
+    <div class="hint">Videos up to 10 minutes. An audit can take a few minutes.</div>
+  </form>
+
+  <div class="card loading" id="loading"><div class="spin"></div><span id="loadtext">Working…</span></div>
+  <div class="card" id="result" hidden></div>
+
+  <p class="notice">Output is a first pass for a human reviewer, not legal advice. Only audit videos you own or are allowed to process.</p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const EXPLAIN = {
+  PASS: 'No violations found.',
+  REVIEW: 'Only warnings: a human should look.',
+  FAIL: 'At least one critical violation.',
+  ERROR: 'The audit could not be completed. This is not a compliance result.',
+};
+const STEPS = [
+  [0, 'Downloading the video…'],
+  [25, 'Indexing speech and on-screen text with Azure Video Indexer…'],
+  [120, 'Still indexing (longer videos take longer)…'],
+  [240, 'Checking the text against the rules…'],
+];
+let timer = null;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+
+async function checkHealth() {
+  const pill = $('health');
+  try {
+    const res = await fetch('/health');
+    const data = await res.json();
+    pill.className = 'pill ' + (data.ready ? 'ok' : 'bad');
+    pill.textContent = data.ready ? 'ready' : 'not configured';
+    pill.title = data.ready ? '' : 'Missing: ' + (data.missing_settings || []).join(', ');
+  } catch (e) {
+    pill.className = 'pill bad';
+    pill.textContent = 'offline';
+  }
+}
+
+function startLoading() {
+  const started = Date.now();
+  $('loading').classList.add('on');
+  const tick = () => {
+    const s = (Date.now() - started) / 1000;
+    const step = STEPS.filter(([t]) => s >= t).pop();
+    $('loadtext').textContent = `${step[1]} (${Math.floor(s)}s)`;
+  };
+  tick();
+  timer = setInterval(tick, 1000);
+}
+function stopLoading() {
+  clearInterval(timer);
+  $('loading').classList.remove('on');
+}
+
+function detailText(data, fallback) {
+  const d = data && data.detail;
+  if (typeof d === 'string') return d;
+  if (Array.isArray(d) && d[0] && d[0].msg) return d[0].msg.replace(/^Value error, /, '');
+  return fallback;
+}
+
+function showMessage(status, message) {
+  const box = $('result');
+  box.replaceChildren();
+  const v = el('div', 'verdict');
+  v.append(el('span', 'badge ' + status, status), el('span', 'explain', message));
+  box.append(v);
+  box.hidden = false;
+}
+
+function showResult(data) {
+  const box = $('result');
+  box.replaceChildren();
+  const v = el('div', 'verdict');
+  v.append(el('span', 'badge ' + data.status, data.status), el('span', 'explain', EXPLAIN[data.status] || ''));
+  box.append(v);
+  box.append(el('p', 'report', data.final_report));
+
+  if (data.errors && data.errors.length) {
+    box.append(el('div', 'errs', data.errors.join(' ')));
+  }
+  const items = data.compliance_results || [];
+  if (!items.length && data.status !== 'ERROR') box.append(el('div', 'empty', 'No findings.'));
+  for (const f of items) {
+    const card = el('div', 'finding ' + f.severity);
+    const top = el('div', 'top');
+    top.append(el('span', 'sev', f.severity), el('strong', null, f.category));
+    if (f.timestamp) top.append(el('span', 'time', '@ ' + f.timestamp));
+    card.append(top, el('div', 'desc', f.description));
+    if (f.source) card.append(el('div', 'src', 'Rule: ' + f.source));
+    box.append(card);
+  }
+  box.hidden = false;
+}
+
+$('form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const btn = $('go');
+  btn.disabled = true;
+  $('result').hidden = true;
+  startLoading();
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if ($('key').value) headers['X-API-Key'] = $('key').value;
+    const res = await fetch('/audit', { method: 'POST', headers, body: JSON.stringify({ video_url: $('url').value.trim() }) });
+    let data = null;
+    try { data = await res.json(); } catch (e) {}
+    if (res.ok) showResult(data);
+    else if (res.status === 401) showMessage('ERROR', 'Wrong or missing API key.');
+    else if (res.status === 422) showMessage('ERROR', detailText(data, 'That is not a valid YouTube URL.'));
+    else if (res.status === 429) showMessage('ERROR', 'Too many audits running. Try again in a minute.');
+    else showMessage('ERROR', detailText(data, 'Server error. Check the server logs.'));
+  } catch (e) {
+    showMessage('ERROR', 'Could not reach the server. Is it running?');
+  } finally {
+    stopLoading();
+    btn.disabled = false;
+  }
+});
+
+checkHealth();
+setInterval(checkHealth, 30000);
+</script>
+</body>
+</html>
