@@ -2,6 +2,7 @@
 
 import logging
 import secrets
+from pathlib import Path
 import threading
 import uuid
 from typing import List, Optional
@@ -9,6 +10,7 @@ from typing import List, Optional
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, field_validator
 
 # .env fills in values that are not already set; real environment variables win.
@@ -131,3 +133,12 @@ async def health_check():
     """Reports which required settings are missing (names only, never values)."""
     missing = settings.missing_env()
     return {"status": "healthy" if not missing else "degraded", "ready": not missing, "missing_settings": missing}
+
+
+FRONTEND = Path(__file__).resolve().parents[3] / "frontend" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+async def frontend():
+    """Single-page UI for trying the API from a browser."""
+    return FileResponse(FRONTEND)

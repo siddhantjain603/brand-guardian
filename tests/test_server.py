@@ -99,3 +99,8 @@ def test_health_lists_names_only(client, monkeypatch):
     assert "AZURE_SEARCH_ENDPOINT" in body["missing_settings"]
     assert "top-secret-value" not in str(body)
     assert "AZURE_SEARCH_API_KEY" not in body["missing_settings"]
+
+
+def test_frontend_is_served(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "Brand Guardian" in r.text

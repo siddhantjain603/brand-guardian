@@ -4,7 +4,7 @@ AI video compliance auditor. Give it a YouTube URL; it transcribes the video and
 
 Built with LangGraph, FastAPI, Azure OpenAI, Azure AI Search and Azure Video Indexer.
 
-> **Status:** unit-tested with fakes (63 tests, no Azure needed). The full pipeline needs your own Azure resources, see [docs/azure-setup.md](docs/azure-setup.md). The small eval in `evals/` is a smoke test, not a measured accuracy.
+> **Status:** unit-tested with fakes (64 tests, no Azure needed). The full pipeline needs your own Azure resources, see [docs/azure-setup.md](docs/azure-setup.md). The small eval in `evals/` is a smoke test, not a measured accuracy.
 
 ## How it works
 
@@ -41,6 +41,8 @@ az login --tenant <tenant-id> --use-device-code
 uv run python -m backend.scripts.index_documents   # build the rule knowledge base (safe to re-run)
 uv run uvicorn backend.src.api.server:app --port 8000
 ```
+
+Web UI: open http://localhost:8000/ (paste a YouTube URL, see the verdict and findings with timestamps).
 
 CLI: `uv run python main.py https://youtu.be/<id>`
 
@@ -88,7 +90,7 @@ Rules come from the PDFs in `backend/data/` (an FTC influencer guide and YouTube
 ## Tests and eval
 
 ```bash
-uv run pytest -q          # 63 tests, all Azure calls faked
+uv run pytest -q          # 64 tests, all Azure calls faked
 uv run ruff check .
 uv run python -m evals.run_audit_eval   # needs real Azure + indexed rules; 5 synthetic transcripts
 ```
@@ -110,6 +112,7 @@ backend/src/api/        FastAPI server, telemetry
 backend/src/settings.py environment-driven limits
 backend/scripts/        index_documents.py (build the knowledge base)
 backend/data/           rule PDFs
+frontend/               single-page UI served at /
 evals/                  labelled synthetic cases + runner
 tests/                  unit tests with fakes
 ```
